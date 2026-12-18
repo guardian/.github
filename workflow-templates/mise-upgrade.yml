@@ -15,11 +15,13 @@ permissions:
 jobs:
   upgrade:
     runs-on: ubuntu-latest
-    if: hashFiles('.tool-versions') != ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Require .tool-versions
+        run: test -f .tool-versions || { echo "::error::No .tool-versions file found; this workflow is not needed in this repository"; exit 1; }
 
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
         with:
