@@ -1,0 +1,53 @@
+# Periodically bump the tool versions in .tool-versions using `mise upgrade --bump`
+# and open a pull request with the result.
+name: "Mise Upgrade"
+
+on:
+  schedule:
+    - cron: "0 6 * * MON"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    if: hashFiles('.tool-versions') != ''
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      BRANCH: mise-upgrade
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: jdx/mise-action@v3
+        with:
+          install: false
+          cache: false
+
+      - name: Upgrade tools
+        run: mise upgrade --bump
+
+      - name: Create pull request
+        run: |
+          set -euo pipefail
+
+          if git diff --quiet -- .tool-versions; then
+            echo "No tool updates available"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add .tool-versions
+          git commit -m "chore: update .tool-versions via mise upgrade"
+          git push --force origin "$BRANCH"
+
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[]')" ]; then
+            gh pr create \
+              --head "$BRANCH" \
+              --title "chore: update .tool-versions via mise upgrade" \
+              --body "Automated update of \`.tool-versions\` using \`mise upgrade --bump\`."
+          fi
