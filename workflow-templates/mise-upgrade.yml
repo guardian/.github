@@ -16,13 +16,12 @@ jobs:
   upgrade:
     runs-on: ubuntu-latest
     if: hashFiles('.tool-versions') != ''
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      BRANCH: mise-upgrade
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: jdx/mise-action@v3
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
         with:
           install: false
           cache: false
@@ -31,6 +30,9 @@ jobs:
         run: mise upgrade --bump --minimum-release-age 3d
 
       - name: Create pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: mise-upgrade
         run: |
           set -euo pipefail
 
@@ -44,7 +46,7 @@ jobs:
           git checkout -B "$BRANCH"
           git add .tool-versions
           git commit -m "chore: update .tool-versions via mise upgrade"
-          git push --force origin "$BRANCH"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
 
           if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[]')" ]; then
             gh pr create \
