@@ -1,5 +1,0 @@
-{
-  "name": "Guardian Mise Upgrade",
-  "description": "A GitHub Action workflow that opens pull requests updating .tool-versions using mise upgrade",
-  "iconName": "guardian"
-}

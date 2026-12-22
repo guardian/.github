@@ -1,12 +1,11 @@
-# Periodically bump the tool versions in .tool-versions using `mise upgrade --bump`,
+# Bump the tool versions in .tool-versions using `mise upgrade --bump`,
 # ignoring releases less than 3 days old,
 # and open a pull request with the result.
+# The calling workflow decides when to run this, and must grant the permissions below.
 name: "Mise Upgrade"
 
 on:
-  schedule:
-    - cron: "0 6 * * MON"
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: write
