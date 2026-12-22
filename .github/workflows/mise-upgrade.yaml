@@ -23,7 +23,7 @@ jobs:
       - name: Require .tool-versions
         run: test -f .tool-versions || { echo "::error::No .tool-versions file found; this workflow is not needed in this repository"; exit 1; }
 
-      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: false
           cache: false
