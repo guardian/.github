@@ -7,8 +7,9 @@ name: "Mise Upgrade"
 
 on:
   workflow_dispatch:
+  # Runs at 10:00 on the 1st day of every month
   schedule:
-    - cron: "0 6 * * MON"
+    - cron: "0 10 1 * *"
 
 permissions:
   contents: write
