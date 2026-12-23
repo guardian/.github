@@ -1,0 +1,60 @@
+# Bump the tool versions in .tool-versions using `mise upgrade --bump --pin`,
+# ignoring releases less than 3 days old,
+# and open a pull request with the result.
+# The calling workflow decides when to run this, and must grant the permissions below.
+name: "Mise Upgrade"
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Require .tool-versions
+        run: test -f .tool-versions || { echo "::error::No .tool-versions file found; this workflow is not needed in this repository"; exit 1; }
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install: false
+          cache: false
+          github_token: ""
+
+      - name: Upgrade tools
+        run: mise upgrade --bump --pin --minimum-release-age 3d
+
+      - name: Create pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: mise-upgrade
+        run: |
+          set -euo pipefail
+
+          if git diff --quiet -- .tool-versions; then
+            echo "No tool updates available"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add .tool-versions
+          git commit -m "chore: update .tool-versions via mise upgrade"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[]')" ]; then
+            gh pr create \
+              --head "$BRANCH" \
+              --title "chore: update .tool-versions via mise upgrade" \
+              --label dependencies \
+              --body "Automated update of \`.tool-versions\` using \`mise upgrade\`."
+          fi

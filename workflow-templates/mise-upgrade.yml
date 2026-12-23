@@ -1,0 +1,21 @@
+# Opens a pull request that updates .tool-versions using `mise upgrade`.
+# Releases less than 3 days old are ignored. Fails if the repository has no .tool-versions file.
+#
+# Requires "Allow GitHub Actions to create and approve pull requests" to be enabled in
+# Settings > Actions > General > Workflow permissions.
+name: "Mise Upgrade"
+
+on:
+  workflow_dispatch:
+  # Runs at 10:00 on the 1st day of every month
+  schedule:
+    - cron: "0 10 1 * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  mise-upgrade:
+    # Pin to a release tag or commit SHA: https://github.com/guardian/.github/releases
+    uses: guardian/.github/.github/workflows/mise-upgrade.yaml@main
