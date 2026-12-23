@@ -55,5 +55,6 @@ jobs:
             gh pr create \
               --head "$BRANCH" \
               --title "chore: update .tool-versions via mise upgrade" \
+              --label dependencies \
               --body "Automated update of \`.tool-versions\` using \`mise upgrade\`."
           fi
