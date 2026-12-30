@@ -1,0 +1,106 @@
+# Bump the version of the cloudquery CLI used by a workflow,
+# as specified in the settings for cloudquery/setup-cloudquery
+name: "Cloudquery upgrade"
+
+on:
+  workflow_call:
+    inputs:
+      workflow-file:
+        description: "The workflow file which contains a usage of cloudquery/setup-cloudquery, with a version input which needs updating"
+        required: true
+        type: string
+    secrets:
+      UPDATER_APP_ID:
+        description: "App id for github app which can update workflow files"
+        required: true
+      UPDATER_APP_PRIVATE_KEY:
+        description: "Private key for github app which can update workflow files"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudquery-upgrade-${{ inputs.workflow-file }}
+  cancel-in-progress: false
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Find latest CloudQuery CLI release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Releases are returned newest first, so stop at the first page containing a match
+          tag=""
+          for page in $(seq 1 10); do
+            releases=$(gh api "repos/cloudquery/cloudquery/releases?per_page=100&page=${page}")
+            # An empty page (before filtering) means we've run out of releases
+            [ "$(echo "$releases" | jq length)" -eq 0 ] && break
+            tag=$(echo "$releases" \
+              | jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
+              | grep -E '^cli-v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+            [ -n "$tag" ] && break
+          done
+          if [ -z "$tag" ]; then
+            echo "No cli-v release found in the first 10 pages" >&2
+            exit 1
+          fi
+          echo "version=${tag#cli-}" >> "$GITHUB_OUTPUT"
+
+      - name: Update version in target workflow
+        env:
+          VERSION: ${{ steps.latest.outputs.version }}
+          WORKFLOW_FILE: ${{ inputs.workflow-file }}
+        run: |
+          selector='.jobs[].steps[] | select((.uses // "") | test("^cloudquery/setup-cloudquery@"))'
+          total=$(yq "[${selector}] | length" "$WORKFLOW_FILE")
+          if [ "$total" -eq 0 ]; then
+            echo "No cloudquery/setup-cloudquery step found in ${WORKFLOW_FILE}" >&2
+            exit 1
+          fi
+          # Only rewrite the file if a pin is out of date, as yq may reformat it
+          stale=$(yq "[${selector} | select(.with.version != strenv(VERSION))] | length" "$WORKFLOW_FILE")
+          if [ "$stale" -gt 0 ]; then
+            yq -i "(${selector} | .with.version) = strenv(VERSION)" "$WORKFLOW_FILE"
+          fi
+
+      - name: fetch auth token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.UPDATER_APP_ID }}
+          private-key: ${{ secrets.UPDATER_APP_PRIVATE_KEY }}
+
+      - name: Create pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ steps.latest.outputs.version }}
+        run: |
+          if git diff --quiet; then
+            echo "CloudQuery CLI already at ${VERSION}; nothing to do"
+            exit 0
+          fi
+          branch="update-cloudquery-cli-${VERSION}"
+          existing_pr=$(gh pr list --head "$branch" --state open --json number --jq '.[].number')
+          if [ -n "$existing_pr" ]; then
+            echo "A PR for ${VERSION} already exists; nothing to do"
+            exit 0
+          fi
+          git config user.name "gu-github-cq-version-updater[bot]"
+          git config user.email "375585474+gu-github-cq-version-updater[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -am "Update CloudQuery CLI to ${VERSION}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" "$branch"
+          gh pr create \
+            --head "$branch" \
+            --title "Update CloudQuery CLI to ${VERSION}" \
+            --body "Automated update of the CloudQuery CLI version used in the test workflow to ${VERSION}." \
+            --label "dependencies"
