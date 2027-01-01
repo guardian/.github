@@ -18,4 +18,4 @@ permissions:
 jobs:
   mise-upgrade:
     # Pin to the most recent release: https://github.com/guardian/.github/releases
-    uses: guardian/.github/.github/workflows/mise-upgrade.yaml@4fe9ef6aa1b38123fbb1b83136b72973cc994a35 # v3.2.0
+    uses: guardian/.github/.github/workflows/mise-upgrade.yaml@1156a0dbd0579f4c4050620047e4497f9311f4fe # v3.2.1
